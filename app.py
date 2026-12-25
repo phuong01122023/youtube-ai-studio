@@ -198,111 +198,97 @@ with tab1:
                     transcript_text = ""
 
                     try:
-                        if uploaded_video is not None:
-                            with open(temp_video_path, "wb") as f:
-                                f.write(uploaded_video.read())
-                            video_ready = True
-                        else:
+                        # TRƯỜNG HỢP 1: LINK YOUTUBE -> GỬI THẲNG CHO GEMINI XEM & NGHE TRỰC TIẾP (KHÔNG CẦN TẢI FILE)
+                        if uploaded_video is None and ("youtube.com" in video_url or "youtu.be" in video_url):
                             clean_url = video_url.strip()
-                            try:
-                                sub_opts = {'skip_download': True, 'quiet': True}
-                                with yt_dlp.YoutubeDL(sub_opts) as ydl:
-                                    info_dict = ydl.extract_info(clean_url, download=False)
-                                    vid_title = info_dict.get('title', '')
-                                    vid_desc = info_dict.get('description', '')[:1000]
-                                    transcript_text += f"Tiêu đề video gốc: {vid_title}\nMô tả gốc: {vid_desc}\n"
-                            except Exception:
-                                pass
+                            prompt_yt = (
+                                f"Bạn là biên tập viên truyền hình và nhà sáng tạo nội dung chuyên nghiệp.\n"
+                                f"Hãy XEM HÌNH ẢNH và NGHE KỸ LỜI THOẠI trong video YouTube này: {clean_url}\n"
+                                f"Yêu cầu bổ sung: '{extra_context}'.\n\n"
+                                f"NHIỆM VỤ BẮT BUỘC:\n"
+                                f"1. Nắm bắt CHÍNH XÁC 100% nội dung câu chuyện, lời thoại nhân vật và diễn biến hình ảnh trong video.\n"
+                                f"2. Viết lại kịch bản LỜI BÌNH tiếng Việt mới mẻ, hấp dẫn, bám sát đúng nội dung video theo phong cách: **{voice_style}**.\n"
+                                f"Trình bày rõ ràng theo 3 phần:\n"
+                                f"PHẦN 1 - TÓM TẮT NỘI DUNG CHÍNH CỦA VIDEO\n"
+                                f"PHẦN 2 - KỊCH BẢN LỜI BÌNH CHI TIẾT THEO MỐC GIÂY\n"
+                                f"PHẦN 3 - ĐOẠN VĂN ĐỌC LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để đưa vào máy đọc, không ghi chú thích thời gian)."
+                            )
+                            from google.genai import types
+                            yt_part = types.Part.from_uri(file_uri=clean_url, mime_type="video/*")
+                            vo_result = call_gemini_ai([yt_part, prompt_yt])
+                            if vo_result:
+                                st.session_state["last_script"] = vo_result
+                                st.success("Gemini đã xem, nghe xong video YouTube và viết lại lời bình chuẩn xác!")
+                            else:
+                                st.warning("Video YouTube này đang bật chế độ riêng tư hoặc hạn chế độ tuổi nên AI không truy cập được!")
 
-                            ydl_opts = {
-                                
-                                'outtmpl': temp_video_path,
-                                'quiet': True,
-                                'noplaylist': True,
-                            }
-                            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                                ydl.download([clean_url])
-                            if os.path.exists(temp_video_path):
+                        # TRƯỜNG HỢP 2: FILE TẢI LÊN HOẶC LINK GOOGLE DRIVE
+                        else:
+                            if uploaded_video is not None:
+                                with open(temp_video_path, "wb") as f:
+                                    f.write(uploaded_video.read())
                                 video_ready = True
+                            else:
+                                # Xử lý link Google Drive tự động tìm đúng tên file đã tải về (kể cả .webm hay .mp4)
+                                base_out = os.path.join(tempfile.gettempdir(), f"gdrive_vid_{ts}")
+                                ydl_opts = {'outtmpl': base_out + ".%(ext)s", 'quiet': True, 'noplaylist': True}
+                                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                                    info = ydl.extract_info(video_url.strip(), download=True)
+                                    downloaded_file = ydl.prepare_filename(info)
+                                if os.path.exists(downloaded_file):
+                                    temp_video_path = downloaded_file
+                                    video_ready = True
 
-                            try:
-                                aud_opts = {
-                                    'format': 'worstaudio/bestaudio',
-                                    'outtmpl': temp_audio_path,
-                                    'quiet': True,
-                                    'noplaylist': True,
-                                }
-                                with yt_dlp.YoutubeDL(aud_opts) as ydl:
-                                    ydl.download([clean_url])
-                            except Exception:
-                                pass
-                        if video_ready:
-                            cap = cv2.VideoCapture(temp_video_path)
-                            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-                            fps = cap.get(cv2.CAP_PROP_FPS)
-                            duration_sec = total_frames / fps if fps > 0 else 0
-                            step = max(1, total_frames // num_frames)
+                            if video_ready:
+                                cap = cv2.VideoCapture(temp_video_path)
+                                total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                                fps = cap.get(cv2.CAP_PROP_FPS)
+                                duration_sec = total_frames / fps if fps > 0 else 0
+                                step = max(1, total_frames // num_frames)
 
-                            pil_images = []
-                            timestamps = []
-                            for i in range(num_frames):
-                                frame_idx = min(i * step, total_frames - 1)
-                                cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
-                                ret, frame = cap.read()
-                                if ret:
-                                    h, w, _ = frame.shape
-                                    resized = cv2.resize(frame, (512, int(h * (512 / w))))
-                                    rgb_frame = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
-                                    pil_images.append(Image.fromarray(rgb_frame))
-                                    sec = int(frame_idx / fps) if fps > 0 else 0
-                                    timestamps.append(f"{sec // 60:02d}:{sec % 60:02d}")
+                                pil_images, timestamps = [], []
+                                for i in range(num_frames):
+                                    frame_idx = min(i * step, total_frames - 1)
+                                    cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
+                                    ret, frame = cap.read()
+                                    if ret:
+                                        h, w, _ = frame.shape
+                                        resized = cv2.resize(frame, (512, int(h * (512 / w))))
+                                        pil_images.append(Image.fromarray(cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)))
+                                        sec = int(frame_idx / fps) if fps > 0 else 0
+                                        timestamps.append(f"{sec // 60:02d}:{sec % 60:02d}")
+                                cap.release()
 
-                            cap.release()
+                                if pil_images:
+                                    cols_img = st.columns(len(pil_images))
+                                    for idx, img in enumerate(pil_images):
+                                        with cols_img[idx]:
+                                            st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
 
-                            if pil_images:
-                                cols_img = st.columns(len(pil_images))
-                                for idx, img in enumerate(pil_images):
-                                    with cols_img[idx]:
-                                        st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
-
-                                time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
-                                prompt_vo = (
-                                    f"Bạn là biên tập viên truyền hình và nhà sáng tạo nội dung chuyên nghiệp.\n"
-                                    f"Thông tin gốc của video (dài {int(duration_sec)} giây):\n{transcript_text}\n"
-                                    f"Kèm theo là {len(pil_images)} khung hình theo trình tự thời gian ({time_info}) và file âm thanh gốc (nếu có).\n"
-                                    f"Yêu cầu bổ sung: '{extra_context}'.\n\n"
-                                    f"NHIỆM VỤ BẮT BUỘC:\n"
-                                    f"1. Hãy NGHE kỹ lời thoại trong file âm thanh đính kèm VÀ QUAN SÁT diễn biến trong {len(pil_images)} bức ảnh để nắm bắt CHÍNH XÁC 100% nội dung câu chuyện của video.\n"
-                                    f"2. Viết lại kịch bản LỜI BÌNH tiếng Việt mới mẻ, hấp dẫn, bám sát đúng nội dung video theo phong cách: **{voice_style}**.\n"
-                                    f"Trình bày rõ ràng theo 3 phần:\n"
-                                    f"PHẦN 1 - TÓM TẮT NỘI DUNG CHÍNH CỦA VIDEO (Nêu rõ video đang nói về chuyện gì)\n"
-                                    f"PHẦN 2 - KỊCH BẢN LỜI BÌNH CHI TIẾT THEO MỐC GIÂY\n"
-                                    f"PHẦN 3 - ĐOẠN VĂN ĐỌC LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để đưa vào máy đọc, không ghi chú thích thời gian)."
-                                )
-
-                                gemini_inputs = [prompt_vo] + pil_images
-                                try:
+                                    time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
+                                    prompt_vo = (
+                                        f"Đây là {len(pil_images)} khung hình của video dài {int(duration_sec)} giây ({time_info}). "
+                                        f"Yêu cầu bổ sung: '{extra_context}'. Hãy xem hình và nghe file video đính kèm để viết lại kịch bản LỜI BÌNH tiếng Việt theo phong cách: **{voice_style}**.\n"
+                                        f"Trình bày 3 phần: PHẦN 1 - TÓM TẮT NỘI DUNG CHÍNH; PHẦN 2 - KỊCH BẢN THEO MỐC GIÂY; PHẦN 3 - ĐOẠN VĂN ĐỌC LIỀN MẠCH."
+                                    )
+                                    gemini_inputs = [prompt_vo] + pil_images
                                     try:
                                         api_key = st.secrets.get("GEMINI_API_KEY", DEFAULT_GEMINI_KEY).strip()
+                                        g_client = genai.Client(api_key=api_key)
+                                        if os.path.getsize(temp_video_path) < 20 * 1024 * 1024:
+                                            up_file = g_client.files.upload(file=temp_video_path)
+                                            gemini_inputs.append(up_file)
                                     except Exception:
-                                        api_key = DEFAULT_GEMINI_KEY.strip()
-                                    g_client = genai.Client(api_key=api_key)
-                                    media_to_send = temp_audio_path if os.path.exists(temp_audio_path) else temp_video_path
-                                    if os.path.exists(media_to_send) and os.path.getsize(media_to_send) < 20 * 1024 * 1024:
-                                        uploaded_gemini_file = g_client.files.upload(file=media_to_send)
-                                        gemini_inputs.append(uploaded_gemini_file)
-                                except Exception:
-                                    pass
+                                        pass
 
-                                vo_result = call_gemini_ai(gemini_inputs)
-
-                                if vo_result:
-                                    st.session_state["last_script"] = vo_result
-                                    st.success("Gemini đã nghe, xem xong video và viết lại kịch bản lời bình chuẩn xác!")
-                                else:
-                                    st.warning("Không nhận được phản hồi từ AI, bạn bấm thử lại nhé!")
-                        else:
-                            st.error("Không thể tải video từ đường link này. Hãy kiểm tra lại link công khai!")
+                                    vo_result = call_gemini_ai(gemini_inputs)
+                                    if vo_result:
+                                        st.session_state["last_script"] = vo_result
+                                        st.success("Gemini đã phân tích xong video và hoàn thành kịch bản lời bình!")
+                                    else:
+                                        st.warning("Không nhận được phản hồi từ AI, bạn bấm thử lại nhé!")
+                            else:
+                                st.error("Không thể tải file từ link Google Drive này. Hãy chắc chắn bạn đã bật quyền 'Bất kỳ ai có đường liên kết'!")
                     except Exception as e:
                         st.error(f"Lỗi khi xử lý video: {e}")
                     finally:
