@@ -7,15 +7,17 @@ import tempfile
 import os
 import asyncio
 import edge_tts
-import requests
-import urllib.parse
 import datetime
+import time
+from PIL import Image
+from gtts import gTTS
+from google import genai
 from g4f.client import Client
 
 st.set_page_config(page_title="YouTube AI Studio Pro - Thương Mại", page_icon="🚀", layout="wide")
 
 # ==============================================================================
-# CẤU HÌNH KHÓA BẢN QUYỀN (ĐÃ ĐIỀN SẴN LINK SHEETS & ZALO CỦA BẠN)
+# CẤU HÌNH KHÓA BẢN QUYỀN (DÁN ĐÚNG LINK GOOGLE SHEETS CỦA BẠN VÀO ĐÂY)
 # ==============================================================================
 SHEET_URL = "https://docs.google.com/spreadsheets/d/10EHYwekM0ZiCqa7v3PBjxl6xGxE0N7-bfhPzyjNx9_c/edit?usp=sharing"
 ZALO_CONTACT = "Liên hệ Zalo: 0867001015 (Gói 30 ngày: 199k | Vĩnh viễn: 599k)"
@@ -32,12 +34,10 @@ def check_license_from_sheet(input_key):
         df_keys = pd.read_csv(csv_url)
         
         match = df_keys[df_keys.iloc[:, 0].astype(str).str.strip() == clean_key]
-
         if not match.empty:
             plan_name = str(match.iloc[0].iloc[1]).strip()
             exp_str = str(match.iloc[0].iloc[2]).strip()
             exp_date = pd.to_datetime(exp_str).date()
-
             today = datetime.date.today()
             
             if today <= exp_date:
@@ -48,7 +48,6 @@ def check_license_from_sheet(input_key):
         return False, "Mã kích hoạt không tồn tại trên hệ thống!"
     except Exception as e:
         return False, f"Chi tiết lỗi: {e}"
-
 
 with st.sidebar:
     st.header("🔐 Kích Hoạt Bản Quyền")
@@ -72,39 +71,294 @@ if not is_activated:
     st.warning("⚠️ Phần mềm đang bị khóa. Hãy nhập Mã Kích Hoạt ở cột bên trái để bắt đầu sử dụng.")
     st.stop()
 
-# ==============================================================================
-# GIAO DIỆN CHÍNH SAU KHI ĐÃ KÍCH HOẠT MÃ KHÓA THÀNH CÔNG
-# ==============================================================================
-st.title("🚀 YouTube AI Studio Pro: Trọn Gói Sáng Tạo & SEO")
-st.markdown("Quy trình khép kín: **Tối ưu SEO ➔ Tạo ảnh Thumbnail ➔ Soi đối thủ ➔ Viết Prompt ➔ Xem video viết lời bình & Xuất MP3**.")
+st.title("🚀 YouTube AI Studio Pro: Trợ Lý Kịch Bản, Giọng Đọc & SEO")
+st.markdown("Công nghệ **Gemini 2.5 Flash**: **Xem video viết lời bình ➔ Xuất 10 giọng đọc MP3 ➔ Tối ưu SEO ➔ Soi đối thủ**.")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "✍️ 1. Tạo Tiêu Đề & SEO",
-    "🎨 2. Tạo Ảnh Thumbnail AI",
+tab1, tab2, tab3, tab4 = st.tabs([
+    "🎬 1. Xem Video & Xuất MP3",
+    "✍️ 2. Tạo Tiêu Đề & SEO",
     "🔍 3. Quét Video Đối Thủ",
-    "💡 4. Viết Prompt Chuyên Sâu",
-    "🎬 5. Xem Video & Xuất MP3"
+    "💡 4. Viết Prompt Chuyên Sâu"
 ])
 
-def call_free_ai(prompt_text):
-    client = Client()
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[{"role": "user", "content": prompt_text}],
-    )
-    return response.choices[0].message.content
+DEFAULT_GEMINI_KEY = ""
 
-async def generate_tts(text, voice, output_file):
-    communicate = edge_tts.Communicate(text, voice)
+def call_gemini_ai(contents_data):
+    try:
+        api_key = st.secrets.get("GEMINI_API_KEY", DEFAULT_GEMINI_KEY).strip()
+    except Exception:
+        api_key = DEFAULT_GEMINI_KEY.strip()
+
+    g_client = genai.Client(api_key=api_key)
+    
+    # Tự động lấy danh sách các model Gemini Flash đang hỗ trợ tạo nội dung trên Key của bạn
+    available_models = []
+    try:
+        for m in g_client.models.list():
+            m_name = getattr(m, "name", "")
+            if "gemini" in m_name and "flash" in m_name and "tts" not in m_name and "image" not in m_name:
+                clean_name = m_name.replace("models/", "")
+                available_models.append(clean_name)
+    except Exception:
+        pass
+
+    if not available_models:
+        available_models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]
+
+    last_err = ""
+    for m_name in available_models:
+        try:
+            resp = g_client.models.generate_content(
+                model=m_name,
+                contents=contents_data,
+            )
+            if resp and resp.text and len(resp.text.strip()) > 20:
+                return resp.text
+        except Exception as e:
+            last_err = f"[{m_name}]: {e}"
+            continue
+
+    st.error(f"Chi tiết lỗi từ Google Gemini: {last_err}")
+    return None
+async def generate_tts(text, voice, rate, pitch, output_file):
+    communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
     await communicate.save(output_file)
 
-# --- TAB 1: TẠO TIÊU ĐỀ, MÔ TẢ, TAGS ---
+# --- TAB 1: NGHE & XEM TRỌN VẸN NỘI DUNG VIDEO (FILE HOẶC LINK) ---
 with tab1:
+    st.subheader("Nghe & xem diễn biến video, viết lại lời bình chuẩn xác")
+    
+    input_mode = st.radio(
+        "Chọn nguồn video đầu vào:",
+        ["📁 Tải file từ máy tính (Dưới 200MB)", "🔗 Dán Link YouTube hoặc Google Drive (Không giới hạn dung lượng)"],
+        horizontal=True
+    )
+
+    uploaded_video = None
+    video_url = ""
+
+    if "Tải file" in input_mode:
+        uploaded_video = st.file_uploader("1. Chọn file video từ máy tính (MP4, MOV, AVI):", type=["mp4", "mov", "avi", "mkv"])
+    else:
+        video_url = st.text_input(
+            "1. Dán đường link video YouTube hoặc link Google Drive (đã mở quyền Bất kỳ ai có liên kết):",
+            placeholder="Dán đường link video YouTube hoặc Google Drive vào đây..."
+        )
+
+    if uploaded_video is not None or video_url.strip() != "":
+        col_v1, col_v2 = st.columns([1.2, 1])
+        with col_v1:
+            if uploaded_video is not None:
+                st.video(uploaded_video)
+            elif "youtube" in video_url or "youtu.be" in video_url:
+                st.video(video_url.strip())
+            else:
+                st.info("🔗 Đã nhận link Google Drive. Bấm nút bên phải để AI tải bản xem trước và phân tích nội dung.")
+
+        with col_v2:
+            voice_style = st.selectbox("Phong cách viết lại lời bình:", [
+                "Phóng sự thực tế / Tin tức chuyên nghiệp",
+                "Kể chuyện cuốn hút / Gợi sự tò mò",
+                "Viết lại sáng tạo, giữ nguyên ý chính video gốc",
+                "Hài hước, dí dỏm, bắt trend"
+            ])
+            num_frames = st.slider("Số mốc cảnh AI phân tích hình ảnh:", min_value=4, max_value=12, value=6)
+            extra_context = st.text_input("Ghi chú yêu cầu thêm (nếu có):", placeholder="VD: Tóm tắt ngắn gọn trong 1 phút, giữ lại các con số quan trọng...")
+
+            if st.button("🎙️ Phân Tích Nội Dung & Viết Lời Bình", type="primary"):
+                with st.spinner("Gemini 2.5 Flash đang vừa xem hình vừa nghe/đọc nội dung video..."):
+                    ts = int(time.time())
+                    temp_video_path = os.path.join(tempfile.gettempdir(), f"input_vid_{ts}.mp4")
+                    temp_audio_path = os.path.join(tempfile.gettempdir(), f"input_aud_{ts}.m4a")
+                    video_ready = False
+                    transcript_text = ""
+
+                    try:
+                        if uploaded_video is not None:
+                            with open(temp_video_path, "wb") as f:
+                                f.write(uploaded_video.read())
+                            video_ready = True
+                        else:
+                            clean_url = video_url.strip()
+                            try:
+                                sub_opts = {'skip_download': True, 'quiet': True}
+                                with yt_dlp.YoutubeDL(sub_opts) as ydl:
+                                    info_dict = ydl.extract_info(clean_url, download=False)
+                                    vid_title = info_dict.get('title', '')
+                                    vid_desc = info_dict.get('description', '')[:1000]
+                                    transcript_text += f"Tiêu đề video gốc: {vid_title}\nMô tả gốc: {vid_desc}\n"
+                            except Exception:
+                                pass
+
+                            ydl_opts = {
+                                
+                                'outtmpl': temp_video_path,
+                                'quiet': True,
+                                'noplaylist': True,
+                            }
+                            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                                ydl.download([clean_url])
+                            if os.path.exists(temp_video_path):
+                                video_ready = True
+
+                            try:
+                                aud_opts = {
+                                    'format': 'worstaudio/bestaudio',
+                                    'outtmpl': temp_audio_path,
+                                    'quiet': True,
+                                    'noplaylist': True,
+                                }
+                                with yt_dlp.YoutubeDL(aud_opts) as ydl:
+                                    ydl.download([clean_url])
+                            except Exception:
+                                pass
+                        if video_ready:
+                            cap = cv2.VideoCapture(temp_video_path)
+                            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                            fps = cap.get(cv2.CAP_PROP_FPS)
+                            duration_sec = total_frames / fps if fps > 0 else 0
+                            step = max(1, total_frames // num_frames)
+
+                            pil_images = []
+                            timestamps = []
+                            for i in range(num_frames):
+                                frame_idx = min(i * step, total_frames - 1)
+                                cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
+                                ret, frame = cap.read()
+                                if ret:
+                                    h, w, _ = frame.shape
+                                    resized = cv2.resize(frame, (512, int(h * (512 / w))))
+                                    rgb_frame = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+                                    pil_images.append(Image.fromarray(rgb_frame))
+                                    sec = int(frame_idx / fps) if fps > 0 else 0
+                                    timestamps.append(f"{sec // 60:02d}:{sec % 60:02d}")
+
+                            cap.release()
+
+                            if pil_images:
+                                cols_img = st.columns(len(pil_images))
+                                for idx, img in enumerate(pil_images):
+                                    with cols_img[idx]:
+                                        st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
+
+                                time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
+                                prompt_vo = (
+                                    f"Bạn là biên tập viên truyền hình và nhà sáng tạo nội dung chuyên nghiệp.\n"
+                                    f"Thông tin gốc của video (dài {int(duration_sec)} giây):\n{transcript_text}\n"
+                                    f"Kèm theo là {len(pil_images)} khung hình theo trình tự thời gian ({time_info}) và file âm thanh gốc (nếu có).\n"
+                                    f"Yêu cầu bổ sung: '{extra_context}'.\n\n"
+                                    f"NHIỆM VỤ BẮT BUỘC:\n"
+                                    f"1. Hãy NGHE kỹ lời thoại trong file âm thanh đính kèm VÀ QUAN SÁT diễn biến trong {len(pil_images)} bức ảnh để nắm bắt CHÍNH XÁC 100% nội dung câu chuyện của video.\n"
+                                    f"2. Viết lại kịch bản LỜI BÌNH tiếng Việt mới mẻ, hấp dẫn, bám sát đúng nội dung video theo phong cách: **{voice_style}**.\n"
+                                    f"Trình bày rõ ràng theo 3 phần:\n"
+                                    f"PHẦN 1 - TÓM TẮT NỘI DUNG CHÍNH CỦA VIDEO (Nêu rõ video đang nói về chuyện gì)\n"
+                                    f"PHẦN 2 - KỊCH BẢN LỜI BÌNH CHI TIẾT THEO MỐC GIÂY\n"
+                                    f"PHẦN 3 - ĐOẠN VĂN ĐỌC LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để đưa vào máy đọc, không ghi chú thích thời gian)."
+                                )
+
+                                gemini_inputs = [prompt_vo] + pil_images
+                                try:
+                                    try:
+                                        api_key = st.secrets.get("GEMINI_API_KEY", DEFAULT_GEMINI_KEY).strip()
+                                    except Exception:
+                                        api_key = DEFAULT_GEMINI_KEY.strip()
+                                    g_client = genai.Client(api_key=api_key)
+                                    media_to_send = temp_audio_path if os.path.exists(temp_audio_path) else temp_video_path
+                                    if os.path.exists(media_to_send) and os.path.getsize(media_to_send) < 20 * 1024 * 1024:
+                                        uploaded_gemini_file = g_client.files.upload(file=media_to_send)
+                                        gemini_inputs.append(uploaded_gemini_file)
+                                except Exception:
+                                    pass
+
+                                vo_result = call_gemini_ai(gemini_inputs)
+
+                                if vo_result:
+                                    st.session_state["last_script"] = vo_result
+                                    st.success("Gemini đã nghe, xem xong video và viết lại kịch bản lời bình chuẩn xác!")
+                                else:
+                                    st.warning("Không nhận được phản hồi từ AI, bạn bấm thử lại nhé!")
+                        else:
+                            st.error("Không thể tải video từ đường link này. Hãy kiểm tra lại link công khai!")
+                    except Exception as e:
+                        st.error(f"Lỗi khi xử lý video: {e}")
+                    finally:
+                        if os.path.exists(temp_video_path):
+                            os.unlink(temp_video_path)
+                        if os.path.exists(temp_audio_path):
+                            os.unlink(temp_audio_path)
+    if "last_script" in st.session_state:
+        st.markdown(st.session_state["last_script"])
+        st.download_button("⬇️ Tải Kịch Bản Lời Bình (.txt)", data=st.session_state["last_script"], file_name="kich_ban_loi_binh.txt", mime="text/plain")
+
+    st.divider()
+    st.subheader("🔊 2. Chuyển Lời Bình Thành Giọng Đọc AI Đa Phong Cách (.MP3)")
+    tts_text = st.text_area("Dán đoạn lời bình liền mạch muốn chuyển thành giọng đọc vào đây:", height=120, placeholder="Copy đoạn lời bình ở trên dán vào đây (hoặc tự gõ nội dung bất kỳ)...")
+    
+    VOICE_PRESETS = {
+        "1. 🇻🇳 Hoài My - Tự nhiên, truyền cảm (Chuẩn gốc)": ("vi-VN-HoaiMyNeural", "+0%", "+0Hz"),
+        "2. 🇻🇳 Hoài My - Review TikTok / Shorts (Nhanh, năng lượng)": ("vi-VN-HoaiMyNeural", "+15%", "+4Hz"),
+        "3. 🇻🇳 Hoài My - Kể chuyện đêm khuya (Chậm rãi, trầm lắng)": ("vi-VN-HoaiMyNeural", "-12%", "-4Hz"),
+        "4. 🇻🇳 Hoài My - Phát thanh viên tin tức (Rõ ràng, dứt khoát)": ("vi-VN-HoaiMyNeural", "+6%", "+2Hz"),
+        "5. 🇻🇳 Nam Minh - Trầm ấm, phóng sự (Chuẩn gốc)": ("vi-VN-NamMinhNeural", "+0%", "+0Hz"),
+        "6. 🇻🇳 Nam Minh - Đọc truyện / Bí ẩn (Trầm sâu, lôi cuốn)": ("vi-VN-NamMinhNeural", "-10%", "-6Hz"),
+        "7. 🇻🇳 Nam Minh - Tin nóng / Bình luận nhanh (Sôi nổi)": ("vi-VN-NamMinhNeural", "+14%", "+3Hz"),
+        "8. 🇻🇳 Nam Minh - Thuyết minh tài liệu (Điềm đạm, chuẩn mực)": ("vi-VN-NamMinhNeural", "-5%", "-2Hz"),
+        "9. 🇺🇸 Jenny - Nữ Tiếng Anh Mỹ (Làm kênh View ngoại)": ("en-US-JennyNeural", "+0%", "+0Hz"),
+        "10. 🇺🇸 Guy - Nam Tiếng Anh Mỹ (Phóng sự / Review quốc tế)": ("en-US-GuyNeural", "+0%", "+0Hz")
+    }
+
+    col_tts1, col_tts2 = st.columns([1.5, 1])
+    with col_tts1:
+        selected_preset = st.selectbox("Chọn 1 trong 10 chất giọng & sắc thái đọc:", list(VOICE_PRESETS.keys()))
+    with col_tts2:
+        st.write("")
+        st.write("")
+        if st.button("🎵 Tạo File Âm Thanh MP3", type="primary"):
+            if not tts_text.strip():
+                st.warning("Vui lòng nhập hoặc dán đoạn văn bản cần đọc!")
+            else:
+                with st.spinner("Đang tổng hợp giọng đọc AI chất lượng cao..."):
+                    mp3_path = os.path.join(tempfile.gettempdir(), "loi_binh_ai.mp3")
+                    v_code, v_rate, v_pitch = VOICE_PRESETS[selected_preset]
+                    audio_created = False
+                    engine_used = ""
+
+                    try:
+                        asyncio.run(generate_tts(tts_text.strip(), v_code, v_rate, v_pitch, mp3_path))
+                        if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 500:
+                            audio_created = True
+                            engine_used = selected_preset
+                    except Exception:
+                        audio_created = False
+
+                    if not audio_created:
+                        try:
+                            lang_code = "en" if "en-US" in v_code else "vi"
+                            tts_backup = gTTS(text=tts_text.strip(), lang=lang_code, slow=False)
+                            tts_backup.save(mp3_path)
+                            audio_created = True
+                            engine_used = "Giọng đọc chuẩn hệ thống (Chế độ ổn định Cloud)"
+                        except Exception as e2:
+                            st.error(f"Lỗi tạo giọng đọc: {e2}")
+
+                    if audio_created:
+                        with open(mp3_path, "rb") as f:
+                            audio_bytes = f.read()
+                        st.success(f"Đã tạo xong file giọng đọc! ({engine_used})")
+                        st.audio(audio_bytes, format="audio/mp3")
+                        st.download_button(
+                            label="⬇️ Tải File Giọng Đọc Về Máy (.mp3)",
+                            data=audio_bytes,
+                            file_name="giong_doc_youtube_pro.mp3",
+                            mime="audio/mp3"
+                        )
+# --- TAB 2: TẠO TIÊU ĐỀ, MÔ TẢ, TAGS BẰNG GEMINI 2.5 FLASH ---
+with tab2:
     st.subheader("Tối ưu hóa video chuẩn thuật toán YouTube")
     col1, col2 = st.columns(2)
     with col1:
-        topic = st.text_input("Nội dung chính của video là gì?", placeholder="VD: Tình trạng tòa nhà dừng thi công nhiều năm tại TP.HCM")
-        location = st.text_input("Địa điểm quay (nếu có):", placeholder="VD: Quận 1, TP.HCM")
+        topic = st.text_input("Nội dung chính của video là gì?", placeholder="VD: Khám phá miền quê sông nước bình yên")
+        location = st.text_input("Địa điểm quay (nếu có):", placeholder="VD: Bến Tre, Miền Tây")
     with col2:
         video_type = st.selectbox("Định dạng video:", ["Video dài (Long-form)", "YouTube Shorts (Ngắn)"])
         tone = st.selectbox("Phong cách tiêu đề:", ["Gợi sự tò mò / Bí ẩn", "Tin tức / Phóng sự thực tế", "Cảnh báo / Gây sốc nhẹ"])
@@ -113,69 +367,24 @@ with tab1:
         if not topic:
             st.warning("Vui lòng nhập nội dung chính của video!")
         else:
-            with st.spinner("AI đang phân tích và viết bộ SEO chuẩn cho bạn..."):
-                try:
-                    prompt = (
-                        f"Bạn là chuyên gia SEO YouTube hàng đầu tại Việt Nam. Hãy tối ưu cho video sau bằng tiếng Việt tự nhiên, thu hút:\n"
-                        f"- Nội dung: {topic}\n- Địa điểm: {location}\n- Định dạng: {video_type}\n- Phong cách: {tone}\n\n"
-                        f"Hãy trình bày rõ ràng theo 5 mục sau:\n"
-                        f"1. 5 TIÊU ĐỀ HÚT VIEW (CTR CAO): Ngắn gọn dưới 65 ký tự, chứa từ khóa tìm kiếm và kích thích người xem bấm vào.\n"
-                        f"2. GỢI Ý CHỮ TRÊN THUMBNAIL: 3 phương án chữ ngắn (3-5 từ) đặt lên ảnh thu nhỏ.\n"
-                        f"3. MÔ TẢ VIDEO CHUẨN SEO: Đoạn mở đầu 3 dòng hấp dẫn chứa từ khóa chính + tóm tắt nội dung + 5 hashtag phù hợp.\n"
-                        f"4. 15 THẺ TỪ KHÓA (TAGS): Viết liền nhau ngăn cách bằng dấu phẩy để copy dán thẳng vào YouTube Studio.\n"
-                        f"5. MẪU BÀI ĐĂNG TAB CỘNG ĐỒNG: 1 bài thăm dò ý kiến (Poll) và 1 bài giới thiệu kèm lời kêu gọi xem video mới."
-                    )
-                    result_text = call_free_ai(prompt)
-                    if result_text and len(result_text.strip()) > 20:
-                        st.success("Đã tạo xong! Bạn chỉ cần copy sử dụng ngay:")
-                        st.markdown(result_text)
-                    else:
-                        st.warning("Hệ thống đang xử lý chậm, bạn bấm nút tạo lại thêm 1 lần nữa nhé!")
-                except Exception as e:
-                    st.error(f"Đang chuyển đổi máy chủ AI, bạn bấm tạo lại lần nữa nhé! (Chi tiết: {e})")
-# --- TAB 2: TẠO ẢNH THUMBNAIL AI ---
-with tab2:
-    st.subheader("Tạo ảnh thu nhỏ (Thumbnail) chuẩn tỷ lệ 16:9 bằng AI")
-    col_t1, col_t2 = st.columns([2, 1])
-    with col_t1:
-        thumb_idea = st.text_input("Mô tả ý tưởng ảnh bìa bạn muốn vẽ:", placeholder="VD: Tòa nhà chọc trời đang xây dở bị bỏ hoang đầy rêu phong lúc hoàng hôn, kịch tính")
-    with col_t2:
-        thumb_style = st.selectbox("Phong cách ảnh bìa:", [
-            "Ảnh chụp thực tế điện ảnh (Photorealistic, 8k, dramatic lighting)",
-            "Tin tức thời sự nổi bật (High contrast, news documentary style)",
-            "Minh họa 3D sống động (3D render, vibrant colors, Unreal Engine 5)"
-        ])
-        aspect_ratio = st.radio("Kích thước ảnh:", ["YouTube Ngang (1280x720)", "Shorts / TikTok Dọc (720x1280)"], horizontal=True)
-
-    if st.button("🎨 Vẽ Ảnh Thumbnail Ngay", type="primary"):
-        if not thumb_idea:
-            st.warning("Vui lòng nhập ý tưởng ảnh bìa trước!")
-        else:
-            with st.spinner("AI đang thiết kế ảnh bìa độ nét cao (mất khoảng 10-15 giây)..."):
-                try:
-                    en_prompt = call_free_ai(f"Translate and expand this YouTube thumbnail idea into a vivid, high-CTR English image prompt (under 40 words, no text on image): '{thumb_idea}'. Style: {thumb_style}")
-                    encoded_p = urllib.parse.quote(en_prompt.strip())
-                    
-                    w_img, h_img = (1280, 720) if "Ngang" in aspect_ratio else (720, 1280)
-                    proto = "https" + "://"
-                    img_host = "image." + "pollinations.ai"
-                    img_url = proto + img_host + "/prompt/" + encoded_p + f"?width={w_img}&height={h_img}&nologo=true&seed=99"
-                    
-                    img_resp = requests.get(img_url, timeout=45)
-                    if img_resp.status_code == 200:
-                        st.success("Đã vẽ xong ảnh Thumbnail! Bạn có thể bấm nút bên dưới để tải về:")
-                        st.image(img_resp.content, caption=f"Prompt AI đã dùng: {en_prompt}", use_container_width=True)
-                        st.download_button(
-                            label="⬇️ Tải Ảnh Thumbnail Về Máy (.jpg)",
-                            data=img_resp.content,
-                            file_name="youtube_thumbnail_ai.jpg",
-                            mime="image/jpeg"
-                        )
-                    else:
-                        st.warning("Máy chủ vẽ ảnh đang bận, bạn bấm nút vẽ lại sau vài giây nhé!")
-                except Exception as e:
-                    st.error(f"Lỗi khi tạo ảnh: {e}")
-
+            with st.spinner("Gemini 2.5 Flash đang phân tích và viết bộ SEO chuẩn cho bạn..."):
+                prompt = (
+                    f"Bạn là chuyên gia SEO YouTube hàng đầu tại Việt Nam. Hãy tối ưu cho video sau bằng tiếng Việt tự nhiên, thu hút:\n"
+                    f"- Nội dung: {topic}\n- Địa điểm: {location}\n- Định dạng: {video_type}\n- Phong cách: {tone}\n\n"
+                    f"Hãy trình bày rõ ràng theo 5 mục sau:\n"
+                    f"1. 5 TIÊU ĐỀ HÚT VIEW (CTR CAO): Ngắn gọn dưới 65 ký tự, chứa từ khóa tìm kiếm và kích thích người xem bấm vào.\n"
+                    f"2. GỢI Ý CHỮ TRÊN THUMBNAIL: 3 phương án chữ ngắn (3-5 từ) đặt lên ảnh thu nhỏ.\n"
+                    f"3. MÔ TẢ VIDEO CHUẨN SEO: Đoạn mở đầu 3 dòng hấp dẫn chứa từ khóa chính + tóm tắt nội dung + 5 hashtag phù hợp.\n"
+                    f"4. 15 THẺ TỪ KHÓA (TAGS): Viết liền nhau ngăn cách bằng dấu phẩy để copy dán thẳng vào YouTube Studio.\n"
+                    f"5. MẪU BÀI ĐĂNG TAB CỘNG ĐỒNG: 1 bài thăm dò ý kiến (Poll) và 1 bài giới thiệu kèm lời kêu gọi xem video mới."
+                )
+                result_text = call_gemini_ai(prompt)
+                if result_text:
+                    st.success("Đã tạo xong! Bạn chỉ cần copy hoặc tải file về sử dụng ngay:")
+                    st.markdown(result_text)
+                    st.download_button("⬇️ Tải Bộ SEO Về Máy (.txt)", data=result_text, file_name="youtube_seo_pro.txt", mime="text/plain")
+                else:
+                    st.warning("Không nhận được phản hồi từ AI, bạn kiểm tra lại GEMINI_API_KEY trong Secrets hoặc bấm thử lại nhé!")
 # --- TAB 3: QUÉT VIDEO ĐỐI THỦ ---
 with tab3:
     st.subheader("Quét dữ liệu video YouTube trực tiếp")
@@ -222,157 +431,49 @@ with tab3:
                 except Exception as e:
                     st.error(f"Có lỗi khi quét dữ liệu: {e}")
 
-# --- TAB 4: VIẾT PROMPT TỪ GỢI Ý NGẮN ---
+# --- TAB 4: VIẾT PROMPT TỪ GỢI Ý NGẮN (TỰ DỰNG BỐI CẢNH, NHÂN VẬT & ĐỐI THOẠI) ---
 with tab4:
     st.subheader("Biến ý tưởng ngắn thành câu lệnh (Prompt) chuyên nghiệp")
     col_p1, col_p2 = st.columns([2, 1])
     with col_p1:
-        short_idea = st.text_area("Nhập ý tưởng ngắn của bạn:", placeholder="VD: Cảnh flycam quay một tòa nhà cao tầng bị bỏ hoang...", height=110)
+        short_idea = st.text_area("Nhập ý tưởng ngắn của bạn:", placeholder="VD: Viết nội dung hài có lời thoại tiếng Việt để tôi làm video AI 10 giây...", height=110)
     with col_p2:
         prompt_target = st.selectbox("Mục đích dùng Prompt:", [
-            "Tạo Video AI (Meta AI, Runway, Kling, Sora...)",
+            "Tạo Video AI (Veo, Kling, Runway, Sora, Meta AI...)",
             "Tạo Ảnh / Thumbnail AI (Midjourney, Flux, Imagen...)",
             "Viết kịch bản / Nội dung (ChatGPT, Gemini, Claude...)",
             "Lập trình / Viết code phần mềm"
         ])
-        prompt_lang = st.radio("Ngôn ngữ đầu ra:", ["Tiếng Anh (Chuẩn nhất)", "Tiếng Việt", "Song ngữ"], index=0)
+        prompt_lang = st.radio("Ngôn ngữ đầu ra:", ["100% Tiếng Việt", "100% Tiếng Anh", "Song ngữ (Mô tả Anh + Thoại Việt)"], index=0)
 
     if st.button("🚀 Nâng cấp thành Prompt hoàn chỉnh", type="primary"):
         if not short_idea:
             st.warning("Vui lòng nhập gợi ý ngắn của bạn trước!")
         else:
-            with st.spinner("Đang tối ưu hóa cấu trúc câu lệnh..."):
-                try:
-                    meta_prompt = (
-                        f"Bạn là chuyên gia Prompt Engineer. Từ gợi ý ngắn: '{short_idea}', "
-                        f"hãy viết 3 phiên bản Prompt sắc nét nhất cho mục đích: {prompt_target}. Ngôn ngữ: {prompt_lang}. "
-                        f"Trình bày 3 bản (Tiêu chuẩn, Chi tiết cao, Sáng tạo) trong khung code riêng biệt để dễ Copy."
-                    )
-                    prompt_result = call_free_ai(meta_prompt)
-                    if prompt_result and len(prompt_result.strip()) > 20:
-                        st.success("Đã tạo xong 3 mẫu Prompt chuyên sâu:")
-                        st.markdown(prompt_result)
-                    else:
-                        st.warning("Hệ thống đang xử lý chậm, bạn bấm tạo lại lần nữa nhé!")
-                except Exception as e:
-                    st.error(f"Có lỗi xảy ra: {e}")
-# --- TAB 5: XEM VIDEO, VIẾT LỜI BÌNH & XUẤT GIỌNG ĐỌC MP3 ---
-with tab5:
-    st.subheader("Xem diễn biến video, viết lời bình & Xuất file giọng đọc MP3")
-    uploaded_video = st.file_uploader("1. Chọn file video từ máy tính (MP4, MOV, AVI):", type=["mp4", "mov", "avi", "mkv"])
+            with st.spinner("Đang tự xây dựng bối cảnh, nhân vật và kịch bản đối thoại..."):
+                if "100% Tiếng Việt" in prompt_lang:
+                    lang_rule = "VIẾT TOÀN BỘ 100% BẰNG TIẾNG VIỆT (từ mô tả bối cảnh, nhân vật, góc máy cho đến lời đối thoại đều dùng tiếng Việt đời thường tự nhiên, tuyệt đối KHÔNG dùng bất kỳ từ tiếng Anh nào)."
+                elif "100% Tiếng Anh" in prompt_lang:
+                    lang_rule = "VIẾT TOÀN BỘ 100% BẰNG TIẾNG ANH chuyên ngành điện ảnh/AI (không dùng tiếng Việt)."
+                else:
+                    lang_rule = "Viết phần mô tả bối cảnh/góc máy bằng Tiếng Anh và giữ nguyên phần lời đối thoại nhân vật bằng Tiếng Việt."
 
-    if uploaded_video is not None:
-        col_v1, col_v2 = st.columns([1.2, 1])
-        with col_v1:
-            st.video(uploaded_video)
-        with col_v2:
-            voice_style = st.selectbox("Phong cách kịch bản lời bình:", [
-                "Phóng sự thực tế / Tin tức chuyên nghiệp",
-                "Kể chuyện cuốn hút / Gợi sự tò mò",
-                "Đời thường, mộc mạc, gần gũi",
-                "Hài hước, dí dỏm, bắt trend"
-            ])
-            num_frames = st.slider("Số mốc cảnh AI phân tích:", min_value=4, max_value=12, value=6)
-            extra_context = st.text_input("Ghi chú bối cảnh thêm (nếu có):", placeholder="VD: Quay tại dự án X bị dừng 10 năm...")
-
-            if st.button("🎙️ Xem Video & Viết Kịch Bản", type="primary"):
-                with st.spinner("Đang trích xuất phân cảnh và phân tích video..."):
-                    tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-                    tfile.write(uploaded_video.read())
-                    tfile.close()
-
-                    try:
-                        cap = cv2.VideoCapture(tfile.name)
-                        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-                        fps = cap.get(cv2.CAP_PROP_FPS)
-                        duration_sec = total_frames / fps if fps > 0 else 0
-                        step = max(1, total_frames // num_frames)
-
-                        frames_base64, timestamps, preview_images = [], [], []
-                        for i in range(num_frames):
-                            frame_idx = min(i * step, total_frames - 1)
-                            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
-                            ret, frame = cap.read()
-                            if ret:
-                                h, w, _ = frame.shape
-                                resized = cv2.resize(frame, (512, int(h * (512 / w))))
-                                preview_images.append(cv2.cvtColor(resized, cv2.COLOR_BGR2RGB))
-                                _, buffer = cv2.imencode('.jpg', resized, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
-                                frames_base64.append(base64.b64encode(buffer).decode('utf-8'))
-                                sec = int(frame_idx / fps) if fps > 0 else 0
-                                timestamps.append(f"{sec // 60:02d}:{sec % 60:02d}")
-
-                        cap.release()
-                        os.unlink(tfile.name)
-
-                        if frames_base64:
-                            cols_img = st.columns(len(preview_images))
-                            for idx, img in enumerate(preview_images):
-                                with cols_img[idx]:
-                                    st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
-
-                            time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
-                            prompt_vo = (
-                                f"Đây là {len(frames_base64)} khung hình theo trình tự thời gian của video dài {int(duration_sec)} giây ({time_info}). "
-                                f"Bối cảnh: '{extra_context}'. Hãy viết kịch bản LỜI BÌNH tiếng Việt tự nhiên theo phong cách: **{voice_style}**.\n"
-                                f"Trình bày 2 phần rõ ràng:\n"
-                                f"PHẦN A - KỊCH BẢN CHI TIẾT THEO MỐC GIÂY\n"
-                                f"PHẦN B - ĐOẠN VĂN ĐỌC LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để đưa vào máy đọc, không ghi chú thích thời gian)."
-                            )
-
-                            content_list = [{"type": "text", "text": prompt_vo}]
-                            for b64 in frames_base64:
-                                content_list.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
-
-                            client = Client()
-                            response = client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": content_list}])
-                            vo_result = response.choices[0].message.content
-
-                            if vo_result and len(vo_result.strip()) > 20:
-                                st.session_state["last_script"] = vo_result
-                                st.success("Đã viết xong kịch bản lời bình!")
-                            else:
-                                st.warning("Máy chủ Vision AI đang bận, bạn bấm nút viết lại sau vài giây nhé!")
-                    except Exception as e:
-                        if os.path.exists(tfile.name):
-                            os.unlink(tfile.name)
-                        st.error(f"Lỗi đọc video: {e}")
-
-    if "last_script" in st.session_state:
-        st.markdown(st.session_state["last_script"])
-
-    st.divider()
-    st.subheader("🔊 2. Chuyển Lời Bình Thành Giọng Đọc AI (.MP3)")
-    tts_text = st.text_area("Dán đoạn lời bình liền mạch muốn chuyển thành giọng đọc vào đây:", height=120, placeholder="Copy đoạn lời bình ở trên dán vào đây (hoặc tự gõ nội dung bất kỳ)...")
-    col_tts1, col_tts2 = st.columns(2)
-    with col_tts1:
-        voice_choice = st.selectbox("Chọn giọng đọc tiếng Việt:", [
-            "vi-VN-HoaiMyNeural (Nữ miền Nam - Truyền cảm, tự nhiên)",
-            "vi-VN-NamMinhNeural (Nam miền Bắc - Trầm ấm, phóng sự)"
-        ])
-    with col_tts2:
-        st.write("")
-        st.write("")
-        if st.button("🎵 Tạo File Âm Thanh MP3", type="primary"):
-            if not tts_text.strip():
-                st.warning("Vui lòng nhập hoặc dán đoạn văn bản cần đọc!")
-            else:
-                with st.spinner("Đang tổng hợp giọng đọc AI..."):
-                    try:
-                        voice_code = voice_choice.split(" ")[0]
-                        mp3_path = os.path.join(tempfile.gettempdir(), "loi_binh_ai.mp3")
-                        asyncio.run(generate_tts(tts_text.strip(), voice_code, mp3_path))
-                        
-                        with open(mp3_path, "rb") as f:
-                            audio_bytes = f.read()
-                        
-                        st.success("Đã tạo xong file giọng đọc!")
-                        st.audio(audio_bytes, format="audio/mp3")
-                        st.download_button(
-                            label="⬇️ Tải File Giọng Đọc Về Máy (.mp3)",
-                            data=audio_bytes,
-                            file_name="giong_doc_youtube_ai.mp3",
-                            mime="audio/mp3"
-                        )
-                    except Exception as e:
-                        st.error(f"Lỗi tạo giọng đọc: {e}")
+                meta_prompt = (
+                    f"Bạn là đạo diễn phim ngắn và chuyên gia viết Prompt cho AI video hàng đầu.\n"
+                    f"Ý tưởng ngắn của người dùng: '{short_idea}'\n"
+                    f"Công cụ sử dụng: {prompt_target}\n"
+                    f"QUY TẮC NGÔN NGỮ: {lang_rule}\n\n"
+                    f"NHIỆM VỤ BẮT BUỘC:\n"
+                    f"Từ ý tưởng ngắn trên, bạn phải TỰ SÁNG TẠO ra 3 kịch bản Prompt hoàn chỉnh, chi tiết, tuyệt đối không để trống kiểu [Nhập chủ đề]. Mỗi kịch bản phải có đủ 4 yếu tố sau viết liền mạch trong một khung code để copy dán thẳng vào AI tạo video:\n"
+                    f"- Bối cảnh & Ánh sáng: Mô tả không gian Việt Nam gần gũi (quán cà phê, phòng khách, văn phòng, vỉa hè...), ánh sáng chân thực, góc quay cận/trung cảnh.\n"
+                    f"- Tạo hình & Hành động nhân vật: Tự dựng 2 nhân vật cụ thể (tuổi tác, trang phục, nét mặt, cử chỉ tương tác tự nhiên).\n"
+                    f"- Kịch bản đối thoại 2 người: Viết đoạn đối thoại tung hứng ngắn gọn giữa 2 nhân vật (A hỏi - B đáp - A phản ứng bất ngờ) thật đời thường, dí dỏm, tổng lời thoại khoảng 20-30 từ để khớp đúng thời lượng video.\n"
+                    f"- Phong cách hình ảnh: Chân thực như quay bằng máy ảnh điện ảnh 4K, chuyển động mượt mà.\n\n"
+                    f"Hãy trình bày rõ ràng 3 phương án theo 3 chủ đề đời sống khác nhau (1. Hài công sở/đồng nghiệp, 2. Hài gia đình/vợ chồng, 3. Hài quán xá/bạn bè) trong 3 khung code riêng biệt."
+                )
+                prompt_result = call_gemini_ai(meta_prompt)
+                if prompt_result:
+                    st.success("Đã tạo xong 3 kịch bản Prompt hoàn chỉnh (có sẵn bối cảnh, nhân vật & đối thoại):")
+                    st.markdown(prompt_result)
+                else:
+                    st.warning("Không nhận được phản hồi từ AI, bạn bấm thử lại nhé!")
