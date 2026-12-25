@@ -5,3 +5,4 @@ opencv-python-headless
 edge-tts
 requests
 g4f
+deep-translator
