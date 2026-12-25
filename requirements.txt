@@ -6,3 +6,4 @@ edge-tts
 requests
 g4f
 deep-translator
+pillow
