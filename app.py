@@ -184,6 +184,10 @@ with tab1:
                 st.info("🔗 Đã nhận link Google Drive. Bấm nút bên phải để AI tải bản xem trước và phân tích nội dung.")
 
         with col_v2:
+            script_mode = st.selectbox("Chế độ đầu ra mong muốn:", [
+                "🎙️ Viết lời bình nhập vai người cầm máy quay (Thuyết minh trực tiếp)",
+                "🎬 Viết lại chi tiết kịch bản phân cảnh & Lời thoại nhân vật (Để quay dựng lại)"
+            ])
             voice_style = st.selectbox("Phong cách viết lại lời bình:", [
                 "Phóng sự thực tế / Tin tức chuyên nghiệp",
                 "Kể chuyện cuốn hút / Gợi sự tò mò",
@@ -205,16 +209,51 @@ with tab1:
                         # TRƯỜNG HỢP 1: LINK YOUTUBE -> GỬI THẲNG CHO GEMINI XEM & NGHE TRỰC TIẾP (KHÔNG CẦN TẢI FILE)
                         if uploaded_video is None and ("youtube.com" in video_url or "youtu.be" in video_url):
                             clean_url = video_url.strip()
+                            if "kịch bản phân cảnh" in script_mode:
+                                task_instruction = (
+                                    f"NHIỆM VỤ: BÓC TÁCH CHI TIẾT KỊCH BẢN & VIẾT LẠI LỜI THOẠI VIDEO:\n"
+                                    f"1. Quan sát kỹ từng góc quay, bối cảnh, hành động nhân vật và nghe toàn bộ lời thoại trong video gốc.\n"
+                                    f"2. Viết lại thành một KỊCH BẢN QUAY DỰNG CHI TIẾT TỪ A-Z theo phong cách **{voice_style}** để người dùng có thể quay lại một video mới tương tự nhưng hay hơn.\n"
+                                    f"Trình bày rõ ràng theo 3 phần:\n"
+                                    f"PHẦN 1 - TÓM TẮT Ý TƯỞNG & BỐI CẢNH CẦN CHUẨN BỊ (Đạo cụ, nhân vật, bối cảnh).\n"
+                                    f"PHẦN 2 - KỊCH BẢN PHÂN CẢNH CHI TIẾT THEO MỐC GIÂY (Ghi rõ từng cảnh: Góc máy + Hành động nhân vật + Lời thoại chi tiết của từng nhân vật).\n"
+                                    f"PHẦN 3 - TOÀN BỘ LỜI THOẠI LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để thu âm MP3)."
+                                )
+                            else:
+                                task_instruction = (
+                                    f"NHIỆM VỤ: NHẬP VAI NGƯỜI CẦM MÁY QUAY VIẾT LỜI BÌNH TRỰC TIẾP:\n"
+                                    f"1. Nhập vai ngôi thứ nhất ('mình'/'tôi'), gọi người xem là 'mọi người'/'cả nhà'. Cấm viết kiểu bản tin phóng sự hay tóm tắt thụ động.\n"
+                                    f"2. Ống kính quay tới cảnh nào thì bình luận trực tiếp cảnh đó theo thời gian thực, giữ sắc thái **{voice_style}**.\n"
+                                    f"Trình bày 2 phần:\n"
+                                    f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO TỪNG MỐC GIÂY.\n"
+                                    f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3 (Chỉ chứa lời nói thuần túy, không ghi mốc giây)."
+                                )
+
+                            if "kịch bản phân cảnh" in script_mode:
+                                task_instruction = (
+                                    f"NHIỆM VỤ: BÓC TÁCH CHI TIẾT KỊCH BẢN & VIẾT LẠI LỜI THOẠI VIDEO:\n"
+                                    f"1. Quan sát kỹ từng góc quay, bối cảnh, hành động nhân vật và nghe toàn bộ lời thoại trong video gốc.\n"
+                                    f"2. Viết lại thành một KỊCH BẢN QUAY DỰNG CHI TIẾT TỪ A-Z theo phong cách **{voice_style}** để người dùng có thể quay lại một video mới tương tự nhưng hay hơn.\n"
+                                    f"Trình bày rõ ràng theo 3 phần:\n"
+                                    f"PHẦN 1 - TÓM TẮT Ý TƯỞNG & BỐI CẢNH CẦN CHUẨN BỊ (Đạo cụ, nhân vật, bối cảnh).\n"
+                                    f"PHẦN 2 - KỊCH BẢN PHÂN CẢNH CHI TIẾT THEO MỐC GIÂY (Ghi rõ từng cảnh: Góc máy + Hành động nhân vật + Lời thoại chi tiết của từng nhân vật).\n"
+                                    f"PHẦN 3 - TOÀN BỘ LỜI THOẠI LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để thu âm MP3)."
+                                )
+                            else:
+                                task_instruction = (
+                                    f"NHIỆM VỤ: NHẬP VAI NGƯỜI CẦM MÁY QUAY VIẾT LỜI BÌNH TRỰC TIẾP:\n"
+                                    f"1. Nhập vai ngôi thứ nhất ('mình'/'tôi'), gọi người xem là 'mọi người'/'cả nhà'. Cấm viết kiểu bản tin phóng sự hay tóm tắt thụ động.\n"
+                                    f"2. Ống kính quay tới cảnh nào thì bình luận trực tiếp cảnh đó theo thời gian thực, giữ sắc thái **{voice_style}**.\n"
+                                    f"Trình bày 2 phần:\n"
+                                    f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO TỪNG MỐC GIÂY.\n"
+                                    f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3 (Chỉ chứa lời nói thuần túy, không ghi mốc giây)."
+                                )
+
                             prompt_yt = (
-                                f"Bạn là một nhà sáng tạo nội dung YouTube/TikTok đời thực đang TRỰC TIẾP CẦM MÁY QUAY tại hiện trường video này: {clean_url}\n"
-                                f"Ghi chú thêm: '{extra_context}'.\n\n"
-                                f"NGUYÊN TẮC BẮT BUỘC ĐỂ VIẾT GIỐNG NGƯỜI ĐANG QUAY THẬT:\n"
-                                f"1. NHẬP VAI NGƯỜI CẦM MÁY QUAY (NGÔI THỨ NHẤT): Xưng 'mình' hoặc 'tôi', gọi người xem là 'mọi người', 'cả nhà', 'anh em'. Tuyệt đối KHÔNG viết kiểu phát thanh viên đài truyền hình, KHÔNG tóm tắt gián tiếp kiểu 'Trong video này...', 'Người đàn ông nói...'.\n"
-                                f"2. BÁM SÁT TỪNG KHUNG HÌNH ĐANG QUAY: Ống kính quay tới cảnh nào thì bình luận ngay cảnh đó theo thời gian thực (VD: 'Đây mọi người nhìn phía trước mặt mình nè...', 'Bây giờ mình sẽ tiến lại gần góc này cho cả nhà xem kỹ hơn...', 'Trời ơi nhìn cảnh này thực sự bất ngờ luôn...').\n"
-                                f"3. LỒNG GHÉP NỘI DUNG TỰ NHIÊN: Chuyển hóa toàn bộ thông tin/lời thoại trong video gốc thành lời chia sẻ trực tiếp của chính bạn khi đang đứng tại hiện trường, giữ văn phong tự nhiên, gần gũi theo sắc thái: **{voice_style}**.\n\n"
-                                f"Trình bày rõ ràng theo 2 phần:\n"
-                                f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO TỪNG PHÂN CẢNH (Ghi rõ mốc giây + mô tả góc máy đang quay + lời bình trực tiếp ngay tại cảnh đó).\n"
-                                f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3 (Chỉ chứa lời nói tự nhiên của người quay từ đầu đến cuối, không ghi mốc giây hay chú thích để copy đưa thẳng vào máy đọc)."
+                                f"Bạn là đạo diễn hình ảnh và biên kịch chuyên nghiệp cho các kênh YouTube/TikTok triệu view.\n"
+                                f"Hãy xem hình ảnh và nghe nội dung video YouTube này: {clean_url}\n"
+                                f"Ghi chú yêu cầu thêm: '{extra_context}'.\n\n"
+                                f"{task_instruction}"
                             )
                             from google.genai import types
                             yt_part = types.Part.from_uri(file_uri=clean_url, mime_type="video/*")
@@ -269,16 +308,30 @@ with tab1:
                                             st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
 
                                     time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
+                          if "kịch bản phân cảnh" in script_mode:
+                                        task_instruction_vo = (
+                                            f"NHIỆM VỤ: BÓC TÁCH CHI TIẾT KỊCH BẢN & VIẾT LẠI LỜI THOẠI VIDEO:\n"
+                                            f"1. Quan sát kỹ {len(pil_images)} khung hình ({time_info}) và nghe âm thanh gốc (nếu có).\n"
+                                            f"2. Viết lại thành một KỊCH BẢN QUAY DỰNG CHI TIẾT TỪ A-Z theo phong cách **{voice_style}** để người dùng dễ dàng quay dựng lại.\n"
+                                            f"Trình bày 3 phần:\n"
+                                            f"PHẦN 1 - BỐI CẢNH & NHÂN VẬT CẦN CHUẨN BỊ.\n"
+                                            f"PHẦN 2 - KỊCH BẢN PHÂN CẢNH CHI TIẾT THEO MỐC GIÂY (Góc máy + Hành động + Lời thoại chi tiết).\n"
+                                            f"PHẦN 3 - TOÀN BỘ LỜI THOẠI LIỀN MẠCH ĐỂ THU ÂM MP3."
+                                        )
+                                    else:
+                                        task_instruction_vo = (
+                                            f"NHIỆM VỤ: NHẬP VAI NGƯỜI CẦM MÁY QUAY VIẾT LỜI BÌNH TRỰC TIẾP:\n"
+                                            f"1. Nhập vai ngôi thứ nhất ('mình'/'tôi'), gọi khán giả là 'mọi người'/'cả nhà'. Cấm viết kiểu phóng sự hay tóm tắt gián tiếp.\n"
+                                            f"2. Bám sát từng khung hình ({time_info}), ống kính lia tới đâu bình luận trực tiếp tới đó theo sắc thái **{voice_style}**.\n"
+                                            f"Trình bày 2 phần:\n"
+                                            f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO MỐC GIÂY.\n"
+                                            f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3."
+                                        )
+
                                     prompt_vo = (
-                                        f"Bạn là một nhà sáng tạo nội dung YouTube/TikTok đời thực đang TRỰC TIẾP CẦM MÁY QUAY tại hiện trường video dài {int(duration_sec)} giây ({time_info}).\n"
-                                        f"Ghi chú thêm: '{extra_context}'.\n\n"
-                                        f"NGUYÊN TẮC BẮT BUỘC ĐỂ VIẾT GIỐNG NGƯỜI ĐANG QUAY THẬT:\n"
-                                        f"1. NHẬP VAI NGƯỜI CẦM MÁY QUAY (NGÔI THỨ NHẤT): Xưng 'mình' hoặc 'tôi', gọi khán giả là 'mọi người', 'cả nhà', 'anh em'. Cấm viết kiểu bản tin phóng sự truyền hình hay tóm tắt gián tiếp.\n"
-                                        f"2. BÁM SÁT TỪNG KHUNG HÌNH ({len(pil_images)} MỐC CẢNH): Ống kính lia tới cảnh nào thì bình luận trực tiếp cảnh đó theo đúng diễn biến từ đầu đến cuối (VD: 'Hiện tại mình đang có mặt tại...', 'Mọi người nhìn sang bên này nè...', 'Tiếp theo mình di chuyển vào bên trong...').\n"
-                                        f"3. LỒNG GHÉP NỘI DUNG TỰ NHIÊN: Biến toàn bộ nội dung từ hình ảnh và âm thanh gốc thành lời kể trực tiếp của chính bạn đang trải nghiệm tại chỗ, theo sắc thái: **{voice_style}**.\n\n"
-                                        f"Trình bày 2 phần rõ ràng:\n"
-                                        f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO TỪNG PHÂN CẢNH (Mốc giây + lời bình khớp từng cảnh).\n"
-                                        f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3 (Chỉ chứa lời nói thuần túy, không ghi mốc giây hay chú thích)."
+                                        f"Bạn là đạo diễn và biên kịch chuyên nghiệp cho các kênh YouTube/TikTok triệu view.\n"
+                                        f"Video dài {int(duration_sec)} giây ({time_info}). Ghi chú thêm: '{extra_context}'.\n\n"
+                                        f"{task_instruction_vo}"
                                     )
                                     gemini_inputs = [prompt_vo] + pil_images
                                     try:
