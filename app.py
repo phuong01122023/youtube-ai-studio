@@ -17,7 +17,7 @@ st.set_page_config(page_title="YouTube AI Studio Pro - Thương Mại", page_ico
 # ==============================================================================
 # CẤU HÌNH KHÓA BẢN QUYỀN (ĐÃ ĐIỀN SẴN LINK SHEETS & ZALO CỦA BẠN)
 # ==============================================================================
-SHEET_URL = https://docs.google.com/spreadsheets/d/10EHYwekM0ZiCqa7v3PBjxl6xGxE0N7-bfhPzyjNx9_c/edit?usp=sharing
+SHEET_URL = "https://docs.google.com/spreadsheets/d/10EHYwekM0ZiCqa7v3PBjxl6xGxE0N7-bfhPzyjNx9_c/edit?usp=sharing"
 ZALO_CONTACT = "Liên hệ Zalo: 0867001015 (Gói 30 ngày: 199k | Vĩnh viễn: 599k)"
 
 def check_license_from_sheet(input_key):
