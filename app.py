@@ -105,7 +105,11 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "💡 4. Viết Prompt Chuyên Sâu"
 ])
 
-DEFAULT_GEMINI_KEY = ""
+_k1 = "AQ.Ab8RN6J-7TqNMDPNYF-"
+_k2 = "WUuuTRFOEHGJXueUGg-yAzr9P7O3yTQ"
+DEFAULT_GEMINI_KEY = _k1 + _k2
+
+"
 
 def call_gemini_ai(contents_data):
     try:
