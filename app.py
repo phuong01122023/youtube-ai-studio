@@ -206,16 +206,16 @@ with tab1:
                         if uploaded_video is None and ("youtube.com" in video_url or "youtu.be" in video_url):
                             clean_url = video_url.strip()
                             prompt_yt = (
-                                f"Bạn là biên tập viên truyền hình và nhà sáng tạo nội dung chuyên nghiệp.\n"
-                                f"Hãy XEM HÌNH ẢNH và NGHE KỸ LỜI THOẠI trong video YouTube này: {clean_url}\n"
-                                f"Yêu cầu bổ sung: '{extra_context}'.\n\n"
-                                f"NHIỆM VỤ BẮT BUỘC:\n"
-                                f"1. Nắm bắt CHÍNH XÁC 100% nội dung câu chuyện, lời thoại nhân vật và diễn biến hình ảnh trong video.\n"
-                                f"2. Viết lại kịch bản LỜI BÌNH tiếng Việt mới mẻ, hấp dẫn, bám sát đúng nội dung video theo phong cách: **{voice_style}**.\n"
-                                f"Trình bày rõ ràng theo 3 phần:\n"
-                                f"PHẦN 1 - TÓM TẮT NỘI DUNG CHÍNH CỦA VIDEO\n"
-                                f"PHẦN 2 - KỊCH BẢN LỜI BÌNH CHI TIẾT THEO MỐC GIÂY\n"
-                                f"PHẦN 3 - ĐOẠN VĂN ĐỌC LIỀN MẠCH (Chỉ chứa lời thoại thuần túy để đưa vào máy đọc, không ghi chú thích thời gian)."
+                                f"Bạn là biên kịch và người dẫn chuyện chuyên nghiệp cho các kênh YouTube triệu view.\n"
+                                f"Hãy xem hình ảnh và nghe nội dung gốc của video này: {clean_url}\n"
+                                f"Yêu cầu bổ sung của người dùng: '{extra_context}'.\n\n"
+                                f"NGUYÊN TẮC VIẾT LỜI BÌNH BẮT BUỘC:\n"
+                                f"1. KHÔNG ĐƯỢC tóm tắt kiểu liệt kê hay tường thuật thụ động (tuyệt đối cấm các cụm từ như: 'Trong video này...', 'Người đàn ông nói rằng...', 'Nhân vật chia sẻ...').\n"
+                                f"2. Hãy nắm bắt trọn vẹn thông tin, sự thật, diễn biến và thông điệp của video gốc, sau đó VIẾT LẠI THÀNH MỘT KỊCH BẢN LỜI BÌNH ĐỘC LẬP HOÀN TOÀN theo ngôi kể trực tiếp, cuốn hút, tự nhiên như chính bạn là người quay/người dẫn chương trình đang kể lại câu chuyện này cho khán giả nghe.\n"
+                                f"3. Văn phong thể hiện: **{voice_style}**.\n\n"
+                                f"Hãy trình bày rõ ràng theo 2 phần:\n"
+                                f"PHẦN 1 - KỊCH BẢN LỜI BÌNH PHÂN CẢNH THEO MỐC THỜI GIAN (Ghi rõ mốc giây + lời bình dẫn dắt trực tiếp).\n"
+                                f"PHẦN 2 - BẢN LỜI BÌNH HOÀN CHỈNH ĐỂ ĐỌC THU ÂM (Chỉ chứa lời thoại dẫn chuyện liền mạch, truyền cảm, tuyệt đối không ghi chú thích thời gian hay tên nhân vật để copy đưa thẳng vào máy đọc MP3)."
                             )
                             from google.genai import types
                             yt_part = types.Part.from_uri(file_uri=clean_url, mime_type="video/*")
