@@ -1,0 +1,7 @@
+streamlit
+yt-dlp
+pandas
+opencv-python-headless
+edge-tts
+requests
+g4f
