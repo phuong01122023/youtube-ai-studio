@@ -308,7 +308,7 @@ with tab1:
                                             st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
 
                                     time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
-                          if "kịch bản phân cảnh" in script_mode:
+                                    if "kịch bản phân cảnh" in script_mode:
                                         task_instruction_vo = (
                                             f"NHIỆM VỤ: BÓC TÁCH CHI TIẾT KỊCH BẢN & VIẾT LẠI LỜI THOẠI VIDEO:\n"
                                             f"1. Quan sát kỹ {len(pil_images)} khung hình ({time_info}) và nghe âm thanh gốc (nếu có).\n"
@@ -327,7 +327,6 @@ with tab1:
                                             f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO MỐC GIÂY.\n"
                                             f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3."
                                         )
-
                                     prompt_vo = (
                                         f"Bạn là đạo diễn và biên kịch chuyên nghiệp cho các kênh YouTube/TikTok triệu view.\n"
                                         f"Video dài {int(duration_sec)} giây ({time_info}). Ghi chú thêm: '{extra_context}'.\n\n"
