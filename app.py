@@ -16,16 +16,28 @@ from g4f.client import Client
 
 st.set_page_config(page_title="YouTube AI Studio Pro - Thương Mại", page_icon="🚀", layout="wide")
 
+import requests
+from streamlit_js_eval import get_cookie, set_cookie
+import uuid
+
 # ==============================================================================
-# CẤU HÌNH KHÓA BẢN QUYỀN (DÁN ĐÚNG LINK GOOGLE SHEETS CỦA BẠN VÀO ĐÂY)
+# CẤU HÌNH KHÓA BẢN QUYỀN & KHÓA 1 MÃ = 1 THIẾT BỊ
 # ==============================================================================
 SHEET_URL = "https://docs.google.com/spreadsheets/d/10EHYwekM0ZiCqa7v3PBjxl6xGxE0N7-bfhPzyjNx9_c/edit?usp=sharing"
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbycLDIvmSJFcR644cT_HZVzPc6jKIZgfo_6FxEpIJF6nzmomfJwXwgGLXl5SOGKRLa4Wg/exec"
 ZALO_CONTACT = "Liên hệ Zalo: 0867001015 (Gói 30 ngày: 199k | Vĩnh viễn: 599k)"
 
-def check_license_from_sheet(input_key):
+browser_dev_id = get_cookie("yt_studio_device_id")
+if not browser_dev_id:
+    if "temp_dev_id" not in st.session_state:
+        st.session_state["temp_dev_id"] = "DEV-" + str(uuid.uuid4())[:12].upper()
+    browser_dev_id = st.session_state["temp_dev_id"]
+    set_cookie("yt_studio_device_id", browser_dev_id, duration_days=365)
+
+def check_license_from_sheet(input_key, current_device_id):
     clean_key = input_key.strip()
     if clean_key == "VIP-ADMIN":
-        return True, "Gói Chủ Sở Hữu (Quyền Quản Trị)"
+        return True, "Gói Chủ Sở Hữu (Không giới hạn thiết bị)"
     try:
         sheet_id = SHEET_URL.split("/d/")[1].split("/")[0]
         proto = "https" + "://"
@@ -40,11 +52,23 @@ def check_license_from_sheet(input_key):
             exp_date = pd.to_datetime(exp_str).date()
             today = datetime.date.today()
             
-            if today <= exp_date:
-                days_left = (exp_date - today).days
-                return True, f"{plan_name} (Còn {days_left} ngày)"
-            else:
+            if today > exp_date:
                 return False, f"Mã đã hết hạn từ ngày {exp_str}!"
+
+            saved_device = ""
+            if df_keys.shape[1] >= 4 and pd.notna(match.iloc[0].iloc[3]):
+                saved_device = str(match.iloc[0].iloc[3]).strip()
+
+            if saved_device == "" or saved_device.lower() == "nan":
+                if "/exec" in APPS_SCRIPT_URL:
+                    resp = requests.post(APPS_SCRIPT_URL, json={"key": clean_key, "device_id": current_device_id}, timeout=10)
+                    if resp.text.strip() == "DEVICE_MISMATCH":
+                        return False, "Mã này vừa được kích hoạt trên một thiết bị khác!"
+            elif saved_device != current_device_id:
+                return False, "Mã này đã khóa trên thiết bị khác! Liên hệ Zalo 0867001015 nếu bạn đổi máy."
+
+            days_left = (exp_date - today).days
+            return True, f"{plan_name} (Còn {days_left} ngày)"
         return False, "Mã kích hoạt không tồn tại trên hệ thống!"
     except Exception as e:
         return False, f"Chi tiết lỗi: {e}"
@@ -54,7 +78,7 @@ with st.sidebar:
     user_key = st.text_input("Nhập Mã Kích Hoạt (License Key):", value="", type="password", placeholder="Nhập mã của bạn...")
     
     if user_key:
-        is_activated, status_msg = check_license_from_sheet(user_key)
+        is_activated, status_msg = check_license_from_sheet(user_key, browser_dev_id)
         if is_activated:
             st.success(f"✅ {status_msg}")
         else:
