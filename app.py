@@ -148,9 +148,69 @@ def call_gemini_ai(contents_data):
 
     st.error(f"Chi tiết lỗi từ Google Gemini: {last_err}")
     return None
+import re
+
+def format_srt_time(seconds):
+    ms = int(round((seconds - int(seconds)) * 1000))
+    total_sec = int(seconds)
+    hrs = total_sec // 3600
+    mins = (total_sec % 3600) // 60
+    secs = total_sec % 60
+    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+
+def build_srt_from_words_or_text(text, word_events=None):
+    # Cách 1: Lấy mốc thời gian chính xác từng từ từ Edge-TTS (nếu có)
+    if word_events and len(word_events) > 0:
+        srt_blocks = []
+        chunk_words = []
+        start_t = None
+        end_t = 0.0
+        idx = 1
+        for ev in word_events:
+            w_start = ev["offset"] / 10_000_000.0
+            w_dur = ev["duration"] / 10_000_000.0
+            if start_t is None:
+                start_t = w_start
+            chunk_words.append(ev["text"])
+            end_t = w_start + w_dur
+            if len(chunk_words) >= 9 or ev["text"].endswith((".", "!", "?", ",", ";")):
+                srt_blocks.append(f"{idx}\n{format_srt_time(start_t)} --> {format_srt_time(end_t)}\n{' '.join(chunk_words)}")
+                idx += 1
+                chunk_words = []
+                start_t = None
+        if chunk_words and start_t is not None:
+            srt_blocks.append(f"{idx}\n{format_srt_time(start_t)} --> {format_srt_time(end_t)}\n{' '.join(chunk_words)}")
+        return "\n\n".join(srt_blocks)
+
+    # Cách 2: Tự động chia câu & tính nhịp đọc chuẩn (dùng khi chạy chế độ dự phòng gTTS)
+    parts = [p.strip() for p in re.split(r'(?<=[.!?,;:\n])\s+', text.strip()) if p.strip()]
+    lines = []
+    for p in parts:
+        words = p.split()
+        for i in range(0, len(words), 9):
+            lines.append(" ".join(words[i:i+9]))
+    if not lines:
+        return ""
+    total_chars = sum(len(l) for l in lines)
+    total_dur = max(2.0, total_chars / 14.0)
+    srt_blocks = []
+    curr_t = 0.0
+    for idx, line in enumerate(lines, 1):
+        dur = max(1.0, (len(line) / total_chars) * total_dur)
+        srt_blocks.append(f"{idx}\n{format_srt_time(curr_t)} --> {format_srt_time(curr_t + dur)}\n{line}")
+        curr_t += dur
+    return "\n\n".join(srt_blocks)
+
 async def generate_tts(text, voice, rate, pitch, output_file):
     communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
-    await communicate.save(output_file)
+    word_events = []
+    with open(output_file, "wb") as f:
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                word_events.append(chunk)
+    return word_events
 
 # --- TAB 1: NGHE & XEM TRỌN VẸN NỘI DUNG VIDEO (FILE HOẶC LINK) ---
 with tab1:
@@ -384,18 +444,19 @@ with tab1:
     with col_tts2:
         st.write("")
         st.write("")
-        if st.button("🎵 Tạo File Âm Thanh MP3", type="primary"):
+        if st.button("🎵 Tạo File Âm Thanh MP3 & Phụ Đề SRT", type="primary"):
             if not tts_text.strip():
                 st.warning("Vui lòng nhập hoặc dán đoạn văn bản cần đọc!")
             else:
-                with st.spinner("Đang tổng hợp giọng đọc AI chất lượng cao..."):
+                with st.spinner("Đang tổng hợp giọng đọc AI & căn chỉnh mốc phụ đề SRT..."):
                     mp3_path = os.path.join(tempfile.gettempdir(), "loi_binh_ai.mp3")
                     v_code, v_rate, v_pitch = VOICE_PRESETS[selected_preset]
                     audio_created = False
                     engine_used = ""
+                    word_events = []
 
                     try:
-                        asyncio.run(generate_tts(tts_text.strip(), v_code, v_rate, v_pitch, mp3_path))
+                        word_events = asyncio.run(generate_tts(tts_text.strip(), v_code, v_rate, v_pitch, mp3_path))
                         if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 500:
                             audio_created = True
                             engine_used = selected_preset
@@ -415,14 +476,26 @@ with tab1:
                     if audio_created:
                         with open(mp3_path, "rb") as f:
                             audio_bytes = f.read()
-                        st.success(f"Đã tạo xong file giọng đọc! ({engine_used})")
+                        srt_content = build_srt_from_words_or_text(tts_text.strip(), word_events)
+
+                        st.success(f"Đã tạo xong giọng đọc & file phụ đề SRT! ({engine_used})")
                         st.audio(audio_bytes, format="audio/mp3")
-                        st.download_button(
-                            label="⬇️ Tải File Giọng Đọc Về Máy (.mp3)",
-                            data=audio_bytes,
-                            file_name="giong_doc_youtube_pro.mp3",
-                            mime="audio/mp3"
-                        )
+
+                        col_dl1, col_dl2 = st.columns(2)
+                        with col_dl1:
+                            st.download_button(
+                                label="⬇️ Tải File Giọng Đọc (.mp3)",
+                                data=audio_bytes,
+                                file_name="giong_doc_youtube.mp3",
+                                mime="audio/mp3"
+                            )
+                        with col_dl2:
+                            st.download_button(
+                                label="⬇️ Tải File Phụ Đề Khớp Giọng (.srt)",
+                                data=srt_content.encode("utf-8"),
+                                file_name="phu_de_youtube.srt",
+                                mime="text/plain"
+                            )
 # --- TAB 2: TẠO TIÊU ĐỀ, MÔ TẢ, TAGS BẰNG GEMINI 2.5 FLASH ---
 with tab2:
     st.subheader("Tối ưu hóa video chuẩn thuật toán YouTube")
