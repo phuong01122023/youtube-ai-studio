@@ -17,7 +17,7 @@ st.set_page_config(page_title="YouTube AI Studio Pro - Thương Mại", page_ico
 # ==============================================================================
 # CẤU HÌNH KHÓA BẢN QUYỀN (ĐÃ ĐIỀN SẴN LINK SHEETS & ZALO CỦA BẠN)
 # ==============================================================================
-SHEET_URL = "https://docs.google.com/spreadsheets/d/10EHYwekM0ZiCqa7v3PBjxl6xGxE0N7-bfhPzyjNx9_c/edit?usp=sharing"
+SHEET_URL = https://docs.google.com/spreadsheets/d/10EHYwekM0ZiCqa7v3PBjxl6xGxE0N7-bfhPzyjNx9_c/edit?usp=sharing
 ZALO_CONTACT = "Liên hệ Zalo: 0867001015 (Gói 30 ngày: 199k | Vĩnh viễn: 599k)"
 
 def check_license_from_sheet(input_key):
@@ -35,7 +35,8 @@ def check_license_from_sheet(input_key):
         if not match.empty:
             plan_name = str(match.iloc[0]['Goi_Dich_Vu']).strip()
             exp_str = str(match.iloc[0]['Ngay_Het_Han']).strip()
-            exp_date = datetime.datetime.strptime(exp_str, "%Y-%m-%d").date()
+            exp_date = pd.to_datetime(exp_str).date()
+
             today = datetime.date.today()
             
             if today <= exp_date:
@@ -44,8 +45,9 @@ def check_license_from_sheet(input_key):
             else:
                 return False, f"Mã đã hết hạn từ ngày {exp_str}!"
         return False, "Mã kích hoạt không tồn tại trên hệ thống!"
-    except Exception:
-        return False, "Không thể kiểm tra mã (Kiểm tra lại mạng hoặc định dạng ngày trên Sheet)!"
+    except Exception as e:
+        return False, f"Chi tiết lỗi: {e}"
+
 
 with st.sidebar:
     st.header("🔐 Kích Hoạt Bản Quyền")
