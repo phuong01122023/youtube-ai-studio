@@ -7,3 +7,4 @@ requests
 g4f
 deep-translator
 pillow
+gTTS
