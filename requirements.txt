@@ -8,3 +8,4 @@ g4f
 deep-translator
 pillow
 gTTS
+google-genai
