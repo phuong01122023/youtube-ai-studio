@@ -269,7 +269,7 @@ with tab1:
                                             st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
 
                                     time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
-                          prompt_vo = (
+                                    prompt_vo = (
                                         f"Bạn là một nhà sáng tạo nội dung YouTube/TikTok đời thực đang TRỰC TIẾP CẦM MÁY QUAY tại hiện trường video dài {int(duration_sec)} giây ({time_info}).\n"
                                         f"Ghi chú thêm: '{extra_context}'.\n\n"
                                         f"NGUYÊN TẮC BẮT BUỘC ĐỂ VIẾT GIỐNG NGƯỜI ĐANG QUAY THẬT:\n"
