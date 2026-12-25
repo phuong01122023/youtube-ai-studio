@@ -31,10 +31,11 @@ def check_license_from_sheet(input_key):
         csv_url = proto + host + "/spreadsheets/d/" + sheet_id + "/export?format=csv"
         df_keys = pd.read_csv(csv_url)
         
-        match = df_keys[df_keys['Key'].astype(str).str.strip() == clean_key]
+        match = df_keys[df_keys.iloc[:, 0].astype(str).str.strip() == clean_key]
+
         if not match.empty:
-            plan_name = str(match.iloc[0]['Goi_Dich_Vu']).strip()
-            exp_str = str(match.iloc[0]['Ngay_Het_Han']).strip()
+            plan_name = str(match.iloc[0].iloc[1]).strip()
+            exp_str = str(match.iloc[0].iloc[2]).strip()
             exp_date = pd.to_datetime(exp_str).date()
 
             today = datetime.date.today()
