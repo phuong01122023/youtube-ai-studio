@@ -206,16 +206,15 @@ with tab1:
                         if uploaded_video is None and ("youtube.com" in video_url or "youtu.be" in video_url):
                             clean_url = video_url.strip()
                             prompt_yt = (
-                                f"Bạn là biên kịch và người dẫn chuyện chuyên nghiệp cho các kênh YouTube triệu view.\n"
-                                f"Hãy xem hình ảnh và nghe nội dung gốc của video này: {clean_url}\n"
-                                f"Yêu cầu bổ sung của người dùng: '{extra_context}'.\n\n"
-                                f"NGUYÊN TẮC VIẾT LỜI BÌNH BẮT BUỘC:\n"
-                                f"1. KHÔNG ĐƯỢC tóm tắt kiểu liệt kê hay tường thuật thụ động (tuyệt đối cấm các cụm từ như: 'Trong video này...', 'Người đàn ông nói rằng...', 'Nhân vật chia sẻ...').\n"
-                                f"2. Hãy nắm bắt trọn vẹn thông tin, sự thật, diễn biến và thông điệp của video gốc, sau đó VIẾT LẠI THÀNH MỘT KỊCH BẢN LỜI BÌNH ĐỘC LẬP HOÀN TOÀN theo ngôi kể trực tiếp, cuốn hút, tự nhiên như chính bạn là người quay/người dẫn chương trình đang kể lại câu chuyện này cho khán giả nghe.\n"
-                                f"3. Văn phong thể hiện: **{voice_style}**.\n\n"
-                                f"Hãy trình bày rõ ràng theo 2 phần:\n"
-                                f"PHẦN 1 - KỊCH BẢN LỜI BÌNH PHÂN CẢNH THEO MỐC THỜI GIAN (Ghi rõ mốc giây + lời bình dẫn dắt trực tiếp).\n"
-                                f"PHẦN 2 - BẢN LỜI BÌNH HOÀN CHỈNH ĐỂ ĐỌC THU ÂM (Chỉ chứa lời thoại dẫn chuyện liền mạch, truyền cảm, tuyệt đối không ghi chú thích thời gian hay tên nhân vật để copy đưa thẳng vào máy đọc MP3)."
+                                f"Bạn là một nhà sáng tạo nội dung YouTube/TikTok đời thực đang TRỰC TIẾP CẦM MÁY QUAY tại hiện trường video này: {clean_url}\n"
+                                f"Ghi chú thêm: '{extra_context}'.\n\n"
+                                f"NGUYÊN TẮC BẮT BUỘC ĐỂ VIẾT GIỐNG NGƯỜI ĐANG QUAY THẬT:\n"
+                                f"1. NHẬP VAI NGƯỜI CẦM MÁY QUAY (NGÔI THỨ NHẤT): Xưng 'mình' hoặc 'tôi', gọi người xem là 'mọi người', 'cả nhà', 'anh em'. Tuyệt đối KHÔNG viết kiểu phát thanh viên đài truyền hình, KHÔNG tóm tắt gián tiếp kiểu 'Trong video này...', 'Người đàn ông nói...'.\n"
+                                f"2. BÁM SÁT TỪNG KHUNG HÌNH ĐANG QUAY: Ống kính quay tới cảnh nào thì bình luận ngay cảnh đó theo thời gian thực (VD: 'Đây mọi người nhìn phía trước mặt mình nè...', 'Bây giờ mình sẽ tiến lại gần góc này cho cả nhà xem kỹ hơn...', 'Trời ơi nhìn cảnh này thực sự bất ngờ luôn...').\n"
+                                f"3. LỒNG GHÉP NỘI DUNG TỰ NHIÊN: Chuyển hóa toàn bộ thông tin/lời thoại trong video gốc thành lời chia sẻ trực tiếp của chính bạn khi đang đứng tại hiện trường, giữ văn phong tự nhiên, gần gũi theo sắc thái: **{voice_style}**.\n\n"
+                                f"Trình bày rõ ràng theo 2 phần:\n"
+                                f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO TỪNG PHÂN CẢNH (Ghi rõ mốc giây + mô tả góc máy đang quay + lời bình trực tiếp ngay tại cảnh đó).\n"
+                                f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3 (Chỉ chứa lời nói tự nhiên của người quay từ đầu đến cuối, không ghi mốc giây hay chú thích để copy đưa thẳng vào máy đọc)."
                             )
                             from google.genai import types
                             yt_part = types.Part.from_uri(file_uri=clean_url, mime_type="video/*")
@@ -270,10 +269,16 @@ with tab1:
                                             st.image(img, caption=f"Mốc {timestamps[idx]}", use_container_width=True)
 
                                     time_info = ", ".join([f"Ảnh {i+1} ({timestamps[i]})" for i in range(len(timestamps))])
-                                    prompt_vo = (
-                                        f"Đây là {len(pil_images)} khung hình của video dài {int(duration_sec)} giây ({time_info}). "
-                                        f"Yêu cầu bổ sung: '{extra_context}'. Hãy xem hình và nghe file video đính kèm để viết lại kịch bản LỜI BÌNH tiếng Việt theo phong cách: **{voice_style}**.\n"
-                                        f"Trình bày 3 phần: PHẦN 1 - TÓM TẮT NỘI DUNG CHÍNH; PHẦN 2 - KỊCH BẢN THEO MỐC GIÂY; PHẦN 3 - ĐOẠN VĂN ĐỌC LIỀN MẠCH."
+                          prompt_vo = (
+                                        f"Bạn là một nhà sáng tạo nội dung YouTube/TikTok đời thực đang TRỰC TIẾP CẦM MÁY QUAY tại hiện trường video dài {int(duration_sec)} giây ({time_info}).\n"
+                                        f"Ghi chú thêm: '{extra_context}'.\n\n"
+                                        f"NGUYÊN TẮC BẮT BUỘC ĐỂ VIẾT GIỐNG NGƯỜI ĐANG QUAY THẬT:\n"
+                                        f"1. NHẬP VAI NGƯỜI CẦM MÁY QUAY (NGÔI THỨ NHẤT): Xưng 'mình' hoặc 'tôi', gọi khán giả là 'mọi người', 'cả nhà', 'anh em'. Cấm viết kiểu bản tin phóng sự truyền hình hay tóm tắt gián tiếp.\n"
+                                        f"2. BÁM SÁT TỪNG KHUNG HÌNH ({len(pil_images)} MỐC CẢNH): Ống kính lia tới cảnh nào thì bình luận trực tiếp cảnh đó theo đúng diễn biến từ đầu đến cuối (VD: 'Hiện tại mình đang có mặt tại...', 'Mọi người nhìn sang bên này nè...', 'Tiếp theo mình di chuyển vào bên trong...').\n"
+                                        f"3. LỒNG GHÉP NỘI DUNG TỰ NHIÊN: Biến toàn bộ nội dung từ hình ảnh và âm thanh gốc thành lời kể trực tiếp của chính bạn đang trải nghiệm tại chỗ, theo sắc thái: **{voice_style}**.\n\n"
+                                        f"Trình bày 2 phần rõ ràng:\n"
+                                        f"PHẦN 1 - LỜI BÌNH TRỰC TIẾP THEO TỪNG PHÂN CẢNH (Mốc giây + lời bình khớp từng cảnh).\n"
+                                        f"PHẦN 2 - BẢN LỜI BÌNH LIỀN MẠCH ĐỂ THU ÂM MP3 (Chỉ chứa lời nói thuần túy, không ghi mốc giây hay chú thích)."
                                     )
                                     gemini_inputs = [prompt_vo] + pil_images
                                     try:
