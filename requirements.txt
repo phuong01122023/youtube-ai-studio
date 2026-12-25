@@ -9,3 +9,4 @@ deep-translator
 pillow
 gTTS
 google-genai
+streamlit-js-eval
